@@ -2,14 +2,14 @@ using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
-using POSInventory.DAL;
+using POSInventory.BLL;
 using POSInventory.Helpers;
 
 namespace POSInventory.UI
 {
     public class ProductForm : Form
     {
-        private readonly ProductRepository repo = new ProductRepository();
+        private readonly ProductService service = new ProductService();
         private readonly string role;
         private DataGridView grid;
         private TextBox txtSearch, txtCode, txtBarcode, txtName, txtBuy, txtSell, txtStock, txtMin;
@@ -74,15 +74,24 @@ namespace POSInventory.UI
 
         private void LoadCategories()
         {
-            try { cmbCategory.DataSource = repo.GetCategories(); cmbCategory.DisplayMember = "category_name"; cmbCategory.ValueMember = "category_id"; }
-            catch (Exception ex) { MessageBox.Show("Gagal memuat kategori: " + ex.Message, "Database", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            try
+            {
+                cmbCategory.DataSource = service.GetCategories();
+                cmbCategory.DisplayMember = "category_name";
+                cmbCategory.ValueMember = "category_id";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Gagal memuat kategori: " + ex.Message,
+                    "Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void LoadProducts()
         {
             try
             {
-                grid.DataSource = repo.GetAll(txtSearch == null ? "" : txtSearch.Text);
+                grid.DataSource = service.GetProducts(txtSearch == null ? "" : txtSearch.Text);
                 if (grid.Columns.Contains("product_id")) grid.Columns["product_id"].HeaderText = "ID";
                 if (grid.Columns.Contains("product_code")) grid.Columns["product_code"].HeaderText = "Kode";
                 if (grid.Columns.Contains("product_name")) grid.Columns["product_name"].HeaderText = "Nama Produk";
@@ -110,29 +119,103 @@ namespace POSInventory.UI
             cmbCategory.SelectedIndex = cmbCategory.FindStringExact(Convert.ToString(grid.CurrentRow.Cells["category_name"].Value));
         }
 
+
         private void Save_Click(object sender, EventArgs e)
         {
             try
             {
-                if (String.IsNullOrWhiteSpace(txtCode.Text) || String.IsNullOrWhiteSpace(txtName.Text) || cmbCategory.SelectedValue == null) throw new Exception("Kode, nama, dan kategori wajib diisi.");
-                decimal buy, sell; int stock, min;
-                if (!Decimal.TryParse(txtBuy.Text, out buy) || !Decimal.TryParse(txtSell.Text, out sell) || !Int32.TryParse(txtStock.Text, out stock) || !Int32.TryParse(txtMin.Text, out min)) throw new Exception("Harga dan stok harus berupa angka yang valid.");
-                if (buy < 0 || sell < 0 || stock < 0 || min < 0) throw new Exception("Harga dan stok tidak boleh negatif.");
-                int cat = Convert.ToInt32(cmbCategory.SelectedValue);
-                if (selectedId == 0) repo.Insert(txtCode.Text.Trim(), txtBarcode.Text.Trim(), txtName.Text.Trim(), cat, buy, sell, stock, min);
-                else repo.Update(selectedId, txtCode.Text.Trim(), txtBarcode.Text.Trim(), txtName.Text.Trim(), cat, buy, sell, stock, min);
-                MessageBox.Show("Data produk berhasil disimpan.", "NEXPOS", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                ClearForm(); LoadProducts();
+                decimal buy, sell;
+                int stock, min;
+
+                if (!Decimal.TryParse(txtBuy.Text, out buy) ||
+                    !Decimal.TryParse(txtSell.Text, out sell) ||
+                    !Int32.TryParse(txtStock.Text, out stock) ||
+                    !Int32.TryParse(txtMin.Text, out min))
+                {
+                    MessageBox.Show("Harga dan stok harus berupa angka yang valid.",
+                        "Validasi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                int cat = cmbCategory.SelectedValue == null
+                    ? 0
+                    : Convert.ToInt32(cmbCategory.SelectedValue);
+
+                string result = service.SaveProduct(
+                    selectedId,
+                    txtCode.Text,
+                    txtBarcode.Text,
+                    txtName.Text,
+                    cat,
+                    buy,
+                    sell,
+                    stock,
+                    min
+                );
+
+                if (result.StartsWith("Produk berhasil"))
+                {
+                    MessageBox.Show(result, "NEXPOS",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                    ClearForm();
+                    LoadProducts();
+                }
+                else
+                {
+                    MessageBox.Show(result, "Validasi",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Validasi / Database", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Database",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
+
+
 
         private void Delete_Click(object sender, EventArgs e)
         {
-            if (selectedId == 0) { MessageBox.Show("Pilih produk yang akan dinonaktifkan."); return; }
-            if (MessageBox.Show("Nonaktifkan produk yang dipilih?", "Konfirmasi", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            { try { repo.Deactivate(selectedId); ClearForm(); LoadProducts(); MessageBox.Show("Produk berhasil dinonaktifkan."); } catch (Exception ex) { MessageBox.Show(ex.Message, "Database", MessageBoxButtons.OK, MessageBoxIcon.Error); } }
+            if (selectedId == 0)
+            {
+                MessageBox.Show("Pilih produk yang akan dinonaktifkan.");
+                return;
+            }
+
+            if (MessageBox.Show(
+                "Nonaktifkan produk yang dipilih?",
+                "Konfirmasi",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                try
+                {
+                    string result = service.DeactivateProduct(selectedId);
+
+                    if (result == "Produk berhasil dinonaktifkan.")
+                    {
+                        ClearForm();
+                        LoadProducts();
+
+                        MessageBox.Show(result, "NEXPOS",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(result, "Validasi",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Database",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
         }
+
 
         private void ClearForm()
         {
