@@ -1,5 +1,4 @@
 ﻿
-using System;
 using System.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using POSInventory.BLL;
@@ -78,6 +77,32 @@ namespace POSInventory.Tests
         }
 
         [TestMethod]
+        public void SaveProduct_KodeProdukDuplikat_ReturnsError()
+        {
+            fakeRepo.ProductCodeExists = true;
+
+            var result = service.SaveProduct(
+                0, "PRD-001", "", "Produk A",
+                1, 5000, 7500, 10, 2);
+
+            Assert.AreEqual("Kode produk sudah digunakan.", result);
+            Assert.AreEqual(0, fakeRepo.InsertCount);
+        }
+
+        [TestMethod]
+        public void SaveProduct_BarcodeDuplikat_ReturnsError()
+        {
+            fakeRepo.BarcodeExists = true;
+
+            var result = service.SaveProduct(
+                0, "PRD-001", "8990001", "Produk A",
+                1, 5000, 7500, 10, 2);
+
+            Assert.AreEqual("Barcode sudah digunakan.", result);
+            Assert.AreEqual(0, fakeRepo.InsertCount);
+        }
+
+        [TestMethod]
         public void SaveProduct_DataValid_InsertProduct()
         {
             var result = service.SaveProduct(
@@ -124,6 +149,9 @@ namespace POSInventory.Tests
         public int UpdateCount;
         public int DeactivateCount;
 
+        public bool ProductCodeExists;
+        public bool BarcodeExists;
+
         public DataTable GetAll(string keyword)
         {
             return new DataTable();
@@ -132,6 +160,16 @@ namespace POSInventory.Tests
         public DataTable GetCategories()
         {
             return new DataTable();
+        }
+
+        public bool IsProductCodeExists(string code, int excludeId = 0)
+        {
+            return ProductCodeExists;
+        }
+
+        public bool IsBarcodeExists(string barcode, int excludeId = 0)
+        {
+            return BarcodeExists;
         }
 
         public void Insert(

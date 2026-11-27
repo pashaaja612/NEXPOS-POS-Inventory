@@ -40,6 +40,10 @@ namespace POSInventory.BLL
             int stock,
             int minStock)
         {
+            code = (code ?? "").Trim();
+            barcode = (barcode ?? "").Trim();
+            name = (name ?? "").Trim();
+
             if (string.IsNullOrWhiteSpace(code))
                 return "Kode produk wajib diisi.";
 
@@ -58,10 +62,19 @@ namespace POSInventory.BLL
             if (sell < buy)
                 return "Harga jual tidak boleh lebih kecil dari harga beli.";
 
+            // Cek duplikasi kode produk
+            if (repo.IsProductCodeExists(code, id))
+                return "Kode produk sudah digunakan.";
+
+            // Cek duplikasi barcode jika diisi
+            if (!string.IsNullOrWhiteSpace(barcode) &&
+                repo.IsBarcodeExists(barcode, id))
+                return "Barcode sudah digunakan.";
+
             if (id <= 0)
             {
                 repo.Insert(
-                    code.Trim(), barcode, name.Trim(),
+                    code, barcode, name,
                     categoryId, buy, sell, stock, minStock
                 );
 
@@ -69,7 +82,7 @@ namespace POSInventory.BLL
             }
 
             repo.Update(
-                id, code.Trim(), barcode, name.Trim(),
+                id, code, barcode, name,
                 categoryId, buy, sell, stock, minStock
             );
 
