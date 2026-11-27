@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
+using POSInventory.BLL;
 using POSInventory.DAL;
 using POSInventory.Helpers;
 
@@ -27,74 +28,206 @@ namespace POSInventory.UI
         }
     }
 
-    public class SalesForm : Form
+
+public class SalesForm : Form
+{
+    private readonly int userId;
+    private readonly SalesService service;
+    private DataGridView grid;
+    private TextBox qty, paid;
+    private ComboBox product;
+
+    public SalesForm(int id)
     {
-        private readonly int userId;
-        private DataGridView grid;
-        private TextBox qty, paid;
-        private ComboBox product;
-        public SalesForm(int id)
+        userId = id;
+        service = new SalesService(new SalesRepository());
+
+        Text = "NEXPOS - Penjualan";
+        StartPosition = FormStartPosition.CenterParent;
+        Size = new Size(1000, 680);
+        MinimumSize = new Size(850, 580);
+        BackColor = Theme.Background;
+
+        Build();
+        Controls.Add(OperationUi.BackButton(this));
+        LoadProducts();
+    }
+
+    private void Build()
+    {
+        Controls.Add(new Label {
+            Text = "Penjualan / Checkout",
+            Location = new Point(28, 22),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            ForeColor = Theme.Text
+        });
+
+        Controls.Add(new Label {
+            Text = "Produk",
+            Location = new Point(30, 90),
+            AutoSize = true,
+            ForeColor = Theme.Muted
+        });
+
+        product = new ComboBox {
+            Location = new Point(30, 115),
+            Width = 600,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        Controls.Add(product);
+
+        Controls.Add(new Label {
+            Text = "Jumlah",
+            Location = new Point(30, 165),
+            AutoSize = true,
+            ForeColor = Theme.Muted
+        });
+
+        qty = new TextBox {
+            Location = new Point(30, 190),
+            Width = 150,
+            Text = "1"
+        };
+        Controls.Add(qty);
+
+        Controls.Add(new Label {
+            Text = "Uang diterima",
+            Location = new Point(220, 165),
+            AutoSize = true,
+            ForeColor = Theme.Muted
+        });
+
+        paid = new TextBox {
+            Location = new Point(220, 190),
+            Width = 180,
+            Text = "0"
+        };
+        Controls.Add(paid);
+
+        var btn = new Button {
+            Text = "Proses Transaksi",
+            Location = new Point(430, 187),
+            Size = new Size(180, 34),
+            BackColor = Theme.Primary,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+
+        btn.Click += Checkout;
+        Controls.Add(btn);
+
+        grid = new DataGridView {
+            Location = new Point(30, 255),
+            Size = new Size(800, 280),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
+                     AnchorStyles.Left | AnchorStyles.Right,
+            ReadOnly = true,
+            AllowUserToAddRows = false,
+            RowHeadersVisible = false,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            BackgroundColor = Theme.Surface,
+            BorderStyle = BorderStyle.None
+        };
+
+        OperationUi.Style(grid);
+        Controls.Add(grid);
+    }
+
+    private void LoadProducts()
+    {
+        try
         {
-            userId=id; Text="NEXPOS - Penjualan"; StartPosition=FormStartPosition.CenterParent;
-            Size=new Size(1000,680); MinimumSize=new Size(850,580); BackColor=Theme.Background; Build(); Controls.Add(OperationUi.BackButton(this)); LoadProducts();
+            DataTable dt = OperationUi.Query(
+                @"SELECT product_id, product_code, product_name,
+                         selling_price, stock_qty,
+                         CONCAT(product_code, ' - ', product_name,
+                         ' | Rp ', FORMAT(selling_price, 0),
+                         ' | Stok ', stock_qty) AS label
+                  FROM products
+                  WHERE is_active = 1 AND stock_qty > 0
+                  ORDER BY product_name");
+
+            product.DataSource = dt;
+            product.DisplayMember = "label";
+            product.ValueMember = "product_id";
+
+            grid.DataSource = OperationUi.Query(
+                @"SELECT invoice_no, sale_date, total_amount,
+                         payment_method, sale_status
+                  FROM sales
+                  ORDER BY sale_id DESC LIMIT 30");
         }
-        private void Build()
+        catch (Exception ex)
         {
-            Controls.Add(new Label{Text="Penjualan / Checkout",Location=new Point(28,22),AutoSize=true,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Theme.Text});
-            Controls.Add(new Label{Text="Produk",Location=new Point(30,90),AutoSize=true,ForeColor=Theme.Muted});
-            product=new ComboBox{Location=new Point(30,115),Width=600,DropDownStyle=ComboBoxStyle.DropDownList}; Controls.Add(product);
-            Controls.Add(new Label{Text="Jumlah",Location=new Point(30,165),AutoSize=true,ForeColor=Theme.Muted});
-            qty=new TextBox{Location=new Point(30,190),Width=150,Text="1"};Controls.Add(qty);
-            Controls.Add(new Label{Text="Uang diterima",Location=new Point(220,165),AutoSize=true,ForeColor=Theme.Muted});
-            paid=new TextBox{Location=new Point(220,190),Width=180,Text="0"};Controls.Add(paid);
-            var btn=new Button{Text="Proses Transaksi",Location=new Point(430,187),Size=new Size(180,34),BackColor=Theme.Primary,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
-            btn.Click+=Checkout;Controls.Add(btn);
-            grid=new DataGridView{Location=new Point(30,255),Size=new Size(800,280),Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Theme.Surface,BorderStyle=BorderStyle.None};
-            OperationUi.Style(grid);Controls.Add(grid);
-        }
-        private void LoadProducts()
-        {
-            try
-            {
-                DataTable dt=OperationUi.Query("SELECT product_id,CONCAT(product_code,' - ',product_name,' | Rp ',FORMAT(selling_price,0),' | Stok ',stock_qty) AS label FROM products WHERE is_active=1 AND stock_qty>0 ORDER BY product_name");
-                product.DataSource=dt;product.DisplayMember="label";product.ValueMember="product_id";
-                grid.DataSource=OperationUi.Query("SELECT invoice_no,sale_date,total_amount,payment_method,sale_status FROM sales ORDER BY sale_id DESC LIMIT 30");
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Database");}
-        }
-        private void Checkout(object sender,EventArgs e)
-        {
-            int q;decimal cash;
-            if(product.SelectedValue==null||!Int32.TryParse(qty.Text,out q)||q<=0||!Decimal.TryParse(paid.Text,out cash)){MessageBox.Show("Periksa produk, jumlah, dan pembayaran.");return;}
-            try
-            {
-                using(var con=DbConnectionFactory.Create())
-                {
-                    con.Open();using(var tx=con.BeginTransaction())
-                    {
-                        try
-                        {
-                            int pid=Convert.ToInt32(product.SelectedValue),stock;decimal price;
-                            using(var cmd=new MySqlCommand("SELECT stock_qty,selling_price FROM products WHERE product_id=@id FOR UPDATE",con,tx))
-                            {cmd.Parameters.AddWithValue("@id",pid);using(var rd=cmd.ExecuteReader()){if(!rd.Read())throw new Exception("Produk tidak ditemukan.");stock=rd.GetInt32("stock_qty");price=rd.GetDecimal("selling_price");}}
-                            if(stock<q)throw new Exception("Stok tidak mencukupi.");
-                            decimal total=price*q;if(cash<total)throw new Exception("Pembayaran kurang.");
-                            string invoice="INV-"+DateTime.Now.ToString("yyyyMMddHHmmssfff");long sid;
-                            using(var cmd=new MySqlCommand("INSERT INTO sales(invoice_no,user_id,subtotal,total_amount,paid_amount,change_amount,payment_method) VALUES(@inv,@uid,@sub,@total,@paid,@change,'CASH');SELECT LAST_INSERT_ID();",con,tx))
-                            {cmd.Parameters.AddWithValue("@inv",invoice);cmd.Parameters.AddWithValue("@uid",userId);cmd.Parameters.AddWithValue("@sub",total);cmd.Parameters.AddWithValue("@total",total);cmd.Parameters.AddWithValue("@paid",cash);cmd.Parameters.AddWithValue("@change",cash-total);sid=Convert.ToInt64(cmd.ExecuteScalar());}
-                            using(var cmd=new MySqlCommand("INSERT INTO sale_items(sale_id,product_id,quantity,unit_price,line_total) VALUES(@sid,@pid,@q,@price,@total)",con,tx))
-                            {cmd.Parameters.AddWithValue("@sid",sid);cmd.Parameters.AddWithValue("@pid",pid);cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@price",price);cmd.Parameters.AddWithValue("@total",total);cmd.ExecuteNonQuery();}
-                            using(var cmd=new MySqlCommand("UPDATE products SET stock_qty=stock_qty-@q WHERE product_id=@pid",con,tx))
-                            {cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@pid",pid);cmd.ExecuteNonQuery();}
-                            using(var cmd=new MySqlCommand("INSERT INTO stock_movements(product_id,user_id,movement_type,reference_type,reference_id,quantity,stock_before,stock_after,notes) VALUES(@pid,@uid,'OUT','SALE',@sid,@q,@before,@after,@note)",con,tx))
-                            {cmd.Parameters.AddWithValue("@pid",pid);cmd.Parameters.AddWithValue("@uid",userId);cmd.Parameters.AddWithValue("@sid",sid);cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@before",stock);cmd.Parameters.AddWithValue("@after",stock-q);cmd.Parameters.AddWithValue("@note",invoice);cmd.ExecuteNonQuery();}
-                            tx.Commit();MessageBox.Show("Transaksi berhasil: "+invoice+"\nKembalian: Rp "+(cash-total).ToString("N0"));
-                        }catch{tx.Rollback();throw;}
-                    }
-                }
-                LoadProducts();
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Transaksi gagal");}
+            MessageBox.Show(ex.Message, "Database");
         }
     }
+
+    private void Checkout(object sender, EventArgs e)
+    {
+        int quantity;
+        decimal cash;
+
+        if (product.SelectedItem == null ||
+            !Int32.TryParse(qty.Text, out quantity) ||
+            !Decimal.TryParse(paid.Text, out cash))
+        {
+            MessageBox.Show("Periksa produk, jumlah, dan pembayaran.");
+            return;
+        }
+
+        DataRowView selected = product.SelectedItem as DataRowView;
+
+        if (selected == null)
+            return;
+
+        DataTable cart = new DataTable();
+        cart.Columns.Add("product_id", typeof(int));
+        cart.Columns.Add("product_code", typeof(string));
+        cart.Columns.Add("product_name", typeof(string));
+        cart.Columns.Add("quantity", typeof(int));
+        cart.Columns.Add("unit_price", typeof(decimal));
+        cart.Columns.Add("line_total", typeof(decimal));
+
+        decimal price = Convert.ToDecimal(selected["selling_price"]);
+
+        cart.Rows.Add(
+            Convert.ToInt32(selected["product_id"]),
+            Convert.ToString(selected["product_code"]),
+            Convert.ToString(selected["product_name"]),
+            quantity,
+            price,
+            price * quantity
+        );
+
+        try
+        {
+            string invoice = service.Checkout(userId, cash, cart);
+
+            decimal total = price * quantity;
+
+            MessageBox.Show(
+                "Transaksi berhasil: " + invoice +
+                "\nKembalian: Rp " + (cash - total).ToString("N0"),
+                "NEXPOS",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information
+            );
+
+            LoadProducts();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                ex.Message,
+                "Transaksi gagal",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning
+            );
+        }
+    }
+}
 
     public class PurchaseForm : Form
     {
