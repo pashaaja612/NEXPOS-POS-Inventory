@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.IO;
@@ -602,6 +602,13 @@ public class SalesForm : Form
     }
     public class InventoryForm : Form
     {
+        private readonly InventoryRepository repository = new InventoryRepository();
+        private DataTable stockData;
+        private DataTable movementData;
+        private DataGridView stockGrid;
+        private DataGridView movementGrid;
+        private Label stockSummary;
+
         public InventoryForm()
         {
             Text = "NEXPOS - Inventori";
@@ -610,15 +617,85 @@ public class SalesForm : Form
             MinimumSize = new Size(900, 600);
             BackColor = Theme.Background;
 
-            var header = new Panel { Dock = DockStyle.Top, Height = 76, BackColor = Theme.Surface, Padding = new Padding(26, 0, 20, 0) };
-            var title = new Label { Text = "Ringkasan Stok & Kartu Stok", Dock = DockStyle.Left, Width = 430, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = Theme.Text };
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 76,
+                BackColor = Theme.Surface,
+                Padding = new Padding(26, 0, 20, 0)
+            };
+
+            var title = new Label
+            {
+                Text = "Manajemen Inventori",
+                Dock = DockStyle.Left,
+                Width = 430,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 18, FontStyle.Bold),
+                ForeColor = Theme.Text
+            };
+
             header.Controls.Add(title);
             header.Controls.Add(OperationUi.BackButton(this));
 
+            var content = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(26, 20, 26, 24),
+                BackColor = Theme.Background
+            };
+
+            stockSummary = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 38,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                ForeColor = Theme.Text,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            var tabs = new TabControl { Dock = DockStyle.Fill };
+            var stockTab = new TabPage("Ringkasan Stok");
+            var movementTab = new TabPage("Kartu Stok");
+
+            stockGrid = CreateGrid();
+            movementGrid = CreateGrid();
+
+            var stockSearch = CreateSearchPanel("Cari kode, nama, kategori, atau status...");
+            var movementSearch = CreateSearchPanel("Cari produk, jenis pergerakan, atau catatan...");
+
+            var stockBox = stockSearch.Controls[0] as TextBox;
+            var movementBox = movementSearch.Controls[0] as TextBox;
+
+            stockBox.TextChanged += (s, e) => FilterGrid(stockData, stockGrid, stockBox.Text,
+                "product_code", "product_name", "category_name", "stock_status");
+
+            movementBox.TextChanged += (s, e) => FilterGrid(movementData, movementGrid, movementBox.Text,
+                "product_code", "product_name", "movement_type", "reference_type", "notes");
+
+            stockTab.Controls.Add(stockGrid);
+            stockTab.Controls.Add(stockSearch);
+
+            movementTab.Controls.Add(movementGrid);
+            movementTab.Controls.Add(movementSearch);
+
+            tabs.TabPages.Add(stockTab);
+            tabs.TabPages.Add(movementTab);
+
+            content.Controls.Add(tabs);
+            content.Controls.Add(stockSummary);
+
+            Controls.Add(content);
+            Controls.Add(header);
+
+            LoadInventory();
+        }
+
+        private DataGridView CreateGrid()
+        {
             var grid = new DataGridView
             {
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0),
                 ReadOnly = true,
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
@@ -628,19 +705,181 @@ public class SalesForm : Form
                 ColumnHeadersHeight = 42,
                 RowTemplate = { Height = 36 },
                 BackgroundColor = Theme.Surface,
-                BorderStyle = BorderStyle.None
+                BorderStyle = BorderStyle.None,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false
             };
-            OperationUi.Style(grid);
-            var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(26, 22, 26, 24), BackColor = Theme.Background };
-            content.Controls.Add(grid);
 
-            Controls.Add(content);
-            Controls.Add(header);
+            OperationUi.Style(grid);
+            return grid;
+        }
+
+        private Panel CreateSearchPanel(string placeholder)
+        {
+            bool isMovement = placeholder.Contains("pergerakan");
+
+            var panel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 62,
+                BackColor = Theme.Background
+            };
+
+            var label = new Label
+            {
+                Text = isMovement ? "Cari Riwayat" : "Cari Produk",
+                Location = new Point(0, 10),
+                Size = new Size(105, 34),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Theme.Text
+            };
+
+            var search = new TextBox
+            {
+                Location = new Point(110, 10),
+                Size = new Size(320, 34),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                Font = new Font("Segoe UI", 10),
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text
+            };
+
+            search.AccessibleDescription = placeholder;
+
+            panel.Controls.Add(search);
+            panel.Controls.Add(label);
+
+            return panel;
+        }
+        private void LoadInventory()
+        {
             try
             {
-                grid.DataSource = OperationUi.Query("SELECT p.product_code,p.product_name,c.category_name,p.stock_qty,p.min_stock,CASE WHEN p.stock_qty<=p.min_stock THEN 'LOW STOCK' ELSE 'AVAILABLE' END AS status FROM products p JOIN categories c ON c.category_id=p.category_id WHERE p.is_active=1 ORDER BY p.product_name");
+                stockData = repository.GetStock();
+                movementData = repository.GetMovements();
+
+                stockGrid.DataSource = stockData;
+                movementGrid.DataSource = movementData;
+
+                FormatGrid();
+                UpdateStockSummary();
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Database"); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Gagal Memuat Inventori",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void FilterGrid(DataTable data, DataGridView grid, string keyword, params string[] columns)
+        {
+            if (data == null) return;
+
+            string value = keyword.Replace("'", "''")
+                                  .Replace("[", "[[]")
+                                  .Replace("%", "[%]")
+                                  .Replace("*", "[*]");
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                data.DefaultView.RowFilter = "";
+                return;
+            }
+
+            var filters = new System.Collections.Generic.List<string>();
+
+            foreach (string column in columns)
+            {
+                if (data.Columns.Contains(column))
+                    filters.Add("CONVERT([" + column + "], 'System.String') LIKE '%" + value + "%'");
+            }
+
+            data.DefaultView.RowFilter = string.Join(" OR ", filters);
+        }
+
+        private void FormatGrid()
+        {
+            if (stockGrid.Columns.Contains("stock_qty"))
+                stockGrid.Columns["stock_qty"].HeaderText = "Stok";
+
+            if (stockGrid.Columns.Contains("min_stock"))
+                stockGrid.Columns["min_stock"].HeaderText = "Stok Minimum";
+
+            if (stockGrid.Columns.Contains("product_code"))
+                stockGrid.Columns["product_code"].HeaderText = "Kode Produk";
+
+            if (stockGrid.Columns.Contains("product_name"))
+                stockGrid.Columns["product_name"].HeaderText = "Nama Produk";
+
+            if (stockGrid.Columns.Contains("category_name"))
+                stockGrid.Columns["category_name"].HeaderText = "Kategori";
+
+            if (stockGrid.Columns.Contains("stock_status"))
+                stockGrid.Columns["stock_status"].HeaderText = "Status";
+
+            if (movementGrid.Columns.Contains("movement_date"))
+                movementGrid.Columns["movement_date"].HeaderText = "Tanggal";
+
+            if (movementGrid.Columns.Contains("product_code"))
+                movementGrid.Columns["product_code"].HeaderText = "Kode Produk";
+
+            if (movementGrid.Columns.Contains("product_name"))
+                movementGrid.Columns["product_name"].HeaderText = "Nama Produk";
+
+            if (movementGrid.Columns.Contains("movement_type"))
+                movementGrid.Columns["movement_type"].HeaderText = "Jenis Pergerakan";
+
+            if (movementGrid.Columns.Contains("quantity"))
+                movementGrid.Columns["quantity"].HeaderText = "Jumlah";
+
+            if (movementGrid.Columns.Contains("stock_before"))
+                movementGrid.Columns["stock_before"].HeaderText = "Stok Sebelum";
+
+            if (movementGrid.Columns.Contains("stock_after"))
+                movementGrid.Columns["stock_after"].HeaderText = "Stok Sesudah";
+
+            if (movementGrid.Columns.Contains("reference_type"))
+                movementGrid.Columns["reference_type"].HeaderText = "Referensi";
+
+            if (movementGrid.Columns.Contains("notes"))
+                movementGrid.Columns["notes"].HeaderText = "Catatan";
+
+            stockGrid.CellFormatting += (s, e) =>
+            {
+                if (e.RowIndex < 0 || !stockGrid.Columns.Contains("stock_status")) return;
+
+                string status = Convert.ToString(
+                    stockGrid.Rows[e.RowIndex].Cells["stock_status"].Value);
+
+                if (string.Equals(status, "LOW STOCK", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.CellStyle.BackColor = Color.MistyRose;
+                    e.CellStyle.ForeColor = Color.DarkRed;
+                }
+            };
+        }
+
+        private void UpdateStockSummary()
+        {
+            if (stockData == null) return;
+
+            int total = stockData.Rows.Count;
+            int lowStock = 0;
+
+            foreach (DataRow row in stockData.Rows)
+            {
+                if (stockData.Columns.Contains("stock_status") &&
+                    string.Equals(Convert.ToString(row["stock_status"]), "LOW STOCK",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    lowStock++;
+                }
+            }
+
+            stockSummary.Text = "Total produk: " + total +
+                                "     |     Stok menipis: " + lowStock;
         }
     }
 
