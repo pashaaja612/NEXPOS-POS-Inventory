@@ -815,7 +815,7 @@ public class SalesForm : Form
                 {
                     for (int c = 0; c < dt.Columns.Count; c++)
                     {
-                        if (c > 0) writer.Write(",");
+                        if (c > 0) writer.Write(";");
                         writer.Write("\"" +
                             dt.Columns[c].ColumnName.Replace("\"", "\"\"") + "\"");
                     }
@@ -825,7 +825,7 @@ public class SalesForm : Form
                     {
                         for (int c = 0; c < dt.Columns.Count; c++)
                         {
-                            if (c > 0) writer.Write(",");
+                            if (c > 0) writer.Write(";");
                             writer.Write("\"" +
                                 Convert.ToString(row[c]).Replace("\"", "\"\"") + "\"");
                         }
