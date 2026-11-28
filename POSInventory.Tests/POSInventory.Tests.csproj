@@ -52,6 +52,7 @@
   <ItemGroup>
     <Compile Include="ProductServiceTests.cs" />
     <Compile Include="SalesServiceTests.cs" />
+    <Compile Include="PurchaseServiceTests.cs" />
     <Compile Include="UnitTest1.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

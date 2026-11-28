@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.IO;
@@ -21,7 +21,7 @@ namespace POSInventory.UI
         }
         public static Button BackButton(Form form)
         {
-            var b = new Button { Text = "← Kembali", Size = new Size(112, 36), Location = new Point(Math.Max(12, form.ClientSize.Width - 132), 18), Anchor = AnchorStyles.Top | AnchorStyles.Right, BackColor = Theme.SurfaceAlt, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var b = new Button { Text = "â† Kembali", Size = new Size(112, 36), Location = new Point(Math.Max(12, form.ClientSize.Width - 132), 18), Anchor = AnchorStyles.Top | AnchorStyles.Right, BackColor = Theme.SurfaceAlt, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
             b.FlatAppearance.BorderColor = Theme.Border;
             b.Click += (s, e) => form.Close();
             return b;
@@ -231,37 +231,279 @@ public class SalesForm : Form
 
     public class PurchaseForm : Form
     {
-        private readonly int userId; private ComboBox supplier,product; private TextBox qty,cost;
-        public PurchaseForm(int id){userId=id;Text="NEXPOS - Pembelian";StartPosition=FormStartPosition.CenterParent;Size=new Size(820,580);MinimumSize=new Size(700,500);BackColor=Theme.Background;Build();Controls.Add(OperationUi.BackButton(this));LoadData();}
+        private readonly int userId;
+        private readonly PurchaseService service = new PurchaseService();
+        private ComboBox supplier, product;
+        private TextBox qty, cost;
+        private DataGridView grid;
+        private Label totalLabel;
+        private DataTable cart;
+
+        public PurchaseForm(int id)
+        {
+            userId = id;
+            Text = "NEXPOS - Pembelian";
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(920, 680);
+            MinimumSize = new Size(850, 620);
+            BackColor = Theme.Background;
+
+            cart = new DataTable();
+            cart.Columns.Add("product_id", typeof(int));
+            cart.Columns.Add("product_name", typeof(string));
+            cart.Columns.Add("quantity", typeof(int));
+            cart.Columns.Add("unit_cost", typeof(decimal));
+            cart.Columns.Add("line_total", typeof(decimal));
+
+            Build();
+            Controls.Add(OperationUi.BackButton(this));
+            LoadData();
+        }
+
         private void Build()
         {
-            Controls.Add(new Label{Text="Pembelian & Penerimaan Barang",Location=new Point(28,24),AutoSize=true,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Theme.Text});
-            supplier=AddCombo("Supplier",90);product=AddCombo("Produk",165);
-            qty=AddText("Jumlah diterima",240,"1");cost=AddText("Harga beli per unit",315,"0");
-            var btn=new Button{Text="Simpan & Terima",Location=new Point(30,390),Size=new Size(170,40),BackColor=Theme.Primary,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};btn.Click+=Save;Controls.Add(btn);
+            Controls.Add(new Label {
+                Text = "Pembelian & Penerimaan Barang",
+                Location = new Point(28, 24),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 18, FontStyle.Bold),
+                ForeColor = Theme.Text
+            });
+
+            supplier = AddCombo("Supplier", 80, 400);
+            product = AddCombo("Produk", 145, 400);
+
+            qty = AddText("Jumlah diterima", 145, 460, 100, "1");
+            cost = AddText("Harga beli per unit", 145, 580, 150, "0");
+
+            var addButton = new Button {
+                Text = "Tambah",
+                Location = new Point(750, 170),
+                Size = new Size(110, 32),
+                BackColor = Theme.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            addButton.Click += AddItem;
+            Controls.Add(addButton);
+
+            grid = new DataGridView {
+                Location = new Point(30, 230),
+                Size = new Size(830, 260),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
+                         AnchorStyles.Left | AnchorStyles.Right,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
+                BackgroundColor = Color.White,
+                DataSource = cart
+            };
+            grid.Columns["product_id"].Visible = false;
+            grid.Columns["product_name"].HeaderText = "Nama Produk";
+            grid.Columns["quantity"].HeaderText = "Jumlah";
+            grid.Columns["unit_cost"].HeaderText = "Harga Satuan";
+            grid.Columns["line_total"].HeaderText = "Subtotal";
+            Controls.Add(grid);
+
+            totalLabel = new Label {
+                Text = "Total: Rp0",
+                Location = new Point(30, 510),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 13, FontStyle.Bold),
+                ForeColor = Theme.Text
+            };
+            Controls.Add(totalLabel);
+
+            var removeButton = new Button {
+                Text = "Hapus Item",
+                Location = new Point(550, 510),
+                Size = new Size(130, 38),
+                BackColor = Color.Gray,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            removeButton.Click += RemoveItem;
+            Controls.Add(removeButton);
+
+            var saveButton = new Button {
+                Text = "Simpan & Terima",
+                Location = new Point(695, 510),
+                Size = new Size(165, 38),
+                BackColor = Theme.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            saveButton.Click += Save;
+            Controls.Add(saveButton);
         }
-        private ComboBox AddCombo(string label,int y){Controls.Add(new Label{Text=label,Location=new Point(30,y),AutoSize=true,ForeColor=Theme.Muted});var c=new ComboBox{Location=new Point(30,y+25),Width=620,DropDownStyle=ComboBoxStyle.DropDownList};Controls.Add(c);return c;}
-        private TextBox AddText(string label,int y,string value){Controls.Add(new Label{Text=label,Location=new Point(30,y),AutoSize=true,ForeColor=Theme.Muted});var t=new TextBox{Location=new Point(30,y+25),Width=250,Text=value};Controls.Add(t);return t;}
-        private void LoadData(){try{supplier.DataSource=OperationUi.Query("SELECT supplier_id,supplier_name FROM suppliers ORDER BY supplier_name");supplier.DisplayMember="supplier_name";supplier.ValueMember="supplier_id";product.DataSource=OperationUi.Query("SELECT product_id,product_name FROM products WHERE is_active=1 ORDER BY product_name");product.DisplayMember="product_name";product.ValueMember="product_id";}catch(Exception ex){MessageBox.Show(ex.Message,"Database");}}
-        private void Save(object sender,EventArgs e)
+
+        private ComboBox AddCombo(string label, int y, int width)
         {
-            int q;decimal price;if(supplier.SelectedValue==null||product.SelectedValue==null||!Int32.TryParse(qty.Text,out q)||!Decimal.TryParse(cost.Text,out price)||q<=0||price<0){MessageBox.Show("Data pembelian tidak valid.");return;}
+            Controls.Add(new Label {
+                Text = label,
+                Location = new Point(30, y),
+                AutoSize = true,
+                ForeColor = Theme.Muted
+            });
+
+            var combo = new ComboBox {
+                Location = new Point(30, y + 25),
+                Width = width,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            Controls.Add(combo);
+            return combo;
+        }
+
+        private TextBox AddText(string label, int y, int x, int width, string value)
+        {
+            Controls.Add(new Label {
+                Text = label,
+                Location = new Point(x, y),
+                AutoSize = true,
+                ForeColor = Theme.Muted
+            });
+
+            var box = new TextBox {
+                Location = new Point(x, y + 25),
+                Width = width,
+                Text = value
+            };
+            Controls.Add(box);
+            return box;
+        }
+
+        private void LoadData()
+        {
             try
             {
-                using(var con=DbConnectionFactory.Create()){con.Open();using(var tx=con.BeginTransaction()){try{
-                    long id;string no="PUR-"+DateTime.Now.ToString("yyyyMMddHHmmssfff");
-                    using(var cmd=new MySqlCommand("INSERT INTO purchases(purchase_no,supplier_id,user_id,total_amount,purchase_status,received_date) VALUES(@no,@s,@u,@total,'RECEIVED',NOW());SELECT LAST_INSERT_ID();",con,tx)){cmd.Parameters.AddWithValue("@no",no);cmd.Parameters.AddWithValue("@s",supplier.SelectedValue);cmd.Parameters.AddWithValue("@u",userId);cmd.Parameters.AddWithValue("@total",q*price);id=Convert.ToInt64(cmd.ExecuteScalar());}
-                    int before;int pid=Convert.ToInt32(product.SelectedValue);
-                    using(var cmd=new MySqlCommand("SELECT stock_qty FROM products WHERE product_id=@id FOR UPDATE",con,tx)){cmd.Parameters.AddWithValue("@id",pid);before=Convert.ToInt32(cmd.ExecuteScalar());}
-                    using(var cmd=new MySqlCommand("INSERT INTO purchase_items(purchase_id,product_id,quantity,unit_cost,line_total) VALUES(@p,@pid,@q,@c,@t)",con,tx)){cmd.Parameters.AddWithValue("@p",id);cmd.Parameters.AddWithValue("@pid",pid);cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@c",price);cmd.Parameters.AddWithValue("@t",q*price);cmd.ExecuteNonQuery();}
-                    using(var cmd=new MySqlCommand("UPDATE products SET stock_qty=stock_qty+@q,purchase_price=@c WHERE product_id=@id",con,tx)){cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@c",price);cmd.Parameters.AddWithValue("@id",pid);cmd.ExecuteNonQuery();}
-                    using(var cmd=new MySqlCommand("INSERT INTO stock_movements(product_id,user_id,movement_type,reference_type,reference_id,quantity,stock_before,stock_after,notes) VALUES(@pid,@u,'IN','PURCHASE',@ref,@q,@b,@a,@note)",con,tx)){cmd.Parameters.AddWithValue("@pid",pid);cmd.Parameters.AddWithValue("@u",userId);cmd.Parameters.AddWithValue("@ref",id);cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@b",before);cmd.Parameters.AddWithValue("@a",before+q);cmd.Parameters.AddWithValue("@note",no);cmd.ExecuteNonQuery();}
-                    tx.Commit();MessageBox.Show("Penerimaan barang berhasil: "+no);
-                }catch{tx.Rollback();throw;}}}
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Pembelian gagal");}
+                supplier.DataSource = service.GetSuppliers();
+                supplier.DisplayMember = "supplier_name";
+                supplier.ValueMember = "supplier_id";
+
+                product.DataSource = service.GetProducts();
+                product.DisplayMember = "product_name";
+                product.ValueMember = "product_id";
+
+                product.SelectedIndexChanged += ProductChanged;
+                ProductChanged(null, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Gagal memuat data");
+            }
+        }
+
+        private void ProductChanged(object sender, EventArgs e)
+        {
+            var selected = product.SelectedItem as DataRowView;
+            if (selected != null)
+                cost.Text = Convert.ToDecimal(selected["purchase_price"]).ToString("0.##");
+        }
+
+        private void AddItem(object sender, EventArgs e)
+        {
+            int quantity;
+            decimal unitCost;
+
+            if (product.SelectedValue == null ||
+                !Int32.TryParse(qty.Text, out quantity) ||
+                !Decimal.TryParse(cost.Text, out unitCost) ||
+                quantity <= 0 || unitCost < 0)
+            {
+                MessageBox.Show("Produk, jumlah, atau harga beli tidak valid.");
+                return;
+            }
+
+            int productId = Convert.ToInt32(product.SelectedValue);
+
+            foreach (DataRow row in cart.Rows)
+            {
+                if (Convert.ToInt32(row["product_id"]) == productId)
+                {
+                    MessageBox.Show("Produk tersebut sudah ada di keranjang.");
+                    return;
+                }
+            }
+
+            var selected = product.SelectedItem as DataRowView;
+            string productName = Convert.ToString(selected["product_name"]);
+
+            cart.Rows.Add(
+                productId,
+                productName,
+                quantity,
+                unitCost,
+                quantity * unitCost
+            );
+
+            UpdateTotal();
+            qty.Text = "1";
+        }
+
+        private void RemoveItem(object sender, EventArgs e)
+        {
+            if (grid.CurrentRow == null || grid.CurrentRow.IsNewRow)
+            {
+                MessageBox.Show("Pilih item yang ingin dihapus.");
+                return;
+            }
+
+            int index = grid.CurrentRow.Index;
+            if (index >= 0 && index < cart.Rows.Count)
+                cart.Rows.RemoveAt(index);
+
+            UpdateTotal();
+        }
+
+        private void UpdateTotal()
+        {
+            decimal total = 0m;
+
+            foreach (DataRow row in cart.Rows)
+                total += Convert.ToDecimal(row["line_total"]);
+
+            totalLabel.Text = "Total: " + total.ToString("C0");
+        }
+
+        private void Save(object sender, EventArgs e)
+        {
+            if (supplier.SelectedValue == null)
+            {
+                MessageBox.Show("Supplier belum dipilih.");
+                return;
+            }
+
+            string result;
+
+            try
+            {
+                result = service.ReceivePurchase(
+                    userId,
+                    Convert.ToInt32(supplier.SelectedValue),
+                    cart
+                );
+
+                if (result != "Pembelian berhasil dicatat dan stok diperbarui.")
+                {
+                    MessageBox.Show(result, "Validasi Pembelian");
+                    return;
+                }
+
+                MessageBox.Show(result, "Pembelian Berhasil");
+                cart.Rows.Clear();
+                UpdateTotal();
+                LoadData();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Pembelian Gagal");
+            }
         }
     }
-
     public class ReturnForm : Form
     {
         private readonly int userId;private TextBox invoice,qty;private DataGridView grid;

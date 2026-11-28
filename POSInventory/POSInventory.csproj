@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -54,7 +54,9 @@
     <Compile Include="DAL\ProductRepository.cs" />
     <Compile Include="POSInventory\DAL\SalesRepository.cs" />
     <Compile Include="POSInventory\DAL\ISalesRepository.cs" />
+    <Compile Include="POSInventory\DAL\IPurchaseRepository.cs" />
     <Compile Include="POSInventory\DAL\PurchaseRepository.cs" />
+    <Compile Include="BLL\PurchaseService.cs" />
     <Compile Include="POSInventory\DAL\ReturnRepository.cs" />
     <Compile Include="POSInventory\DAL\InventoryRepository.cs" />
     <Compile Include="BLL\AuthService.cs" />
