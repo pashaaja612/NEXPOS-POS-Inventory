@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Data;
 using System.Drawing;
 using System.IO;
@@ -506,42 +506,100 @@ public class SalesForm : Form
     }
     public class ReturnForm : Form
     {
-        private readonly int userId;private TextBox invoice,qty;private DataGridView grid;
-        public ReturnForm(int id){userId=id;Text="NEXPOS - Retur";StartPosition=FormStartPosition.CenterParent;Size=new Size(1000,650);MinimumSize=new Size(850,560);BackColor=Theme.Background;Build();Controls.Add(OperationUi.BackButton(this));}
+        private readonly int userId;
+        private readonly ReturnService service;
+        private TextBox invoice, qty;
+        private DataGridView grid;
+
+        public ReturnForm(int id)
+        {
+            userId = id;
+            service = new ReturnService();
+            Text = "NEXPOS - Retur";
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1000, 650);
+            MinimumSize = new Size(850, 560);
+            BackColor = Theme.Background;
+            Build();
+            Controls.Add(OperationUi.BackButton(this));
+        }
+
         private void Build()
         {
-            Controls.Add(new Label{Text="Retur Penjualan",Location=new Point(25,20),AutoSize=true,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Theme.Text});
-            invoice=new TextBox{Location=new Point(25,80),Width=300};Controls.Add(invoice);
-            var find=new Button{Text="Cari Invoice",Location=new Point(340,78),Size=new Size(120,30),BackColor=Theme.Primary,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};find.Click+=Find;Controls.Add(find);
-            grid=new DataGridView{Location=new Point(25,130),Size=new Size(870,270),Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Theme.Surface,BorderStyle=BorderStyle.None};OperationUi.Style(grid);Controls.Add(grid);
-            qty=new TextBox{Location=new Point(25,435),Width=100,Text="1"};Controls.Add(qty);
-            var ret=new Button{Text="Proses Retur",Location=new Point(150,433),Size=new Size(130,32),BackColor=Theme.Primary,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};ret.Click+=Process;Controls.Add(ret);
+            Controls.Add(new Label { Text = "Retur Penjualan", Location = new Point(25, 20), AutoSize = true, Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = Theme.Text });
+
+            invoice = new TextBox { Location = new Point(25, 80), Width = 300 };
+            Controls.Add(invoice);
+
+            var find = new Button { Text = "Cari Invoice", Location = new Point(340, 78), Size = new Size(120, 30), BackColor = Theme.Primary, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            find.Click += Find;
+            Controls.Add(find);
+
+            grid = new DataGridView { Location = new Point(25, 130), Size = new Size(870, 270), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Theme.Surface, BorderStyle = BorderStyle.None };
+            OperationUi.Style(grid);
+            Controls.Add(grid);
+
+            qty = new TextBox { Location = new Point(25, 435), Width = 100, Text = "1" };
+            Controls.Add(qty);
+
+            var ret = new Button { Text = "Proses Retur", Location = new Point(150, 433), Size = new Size(130, 32), BackColor = Theme.Primary, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            ret.Click += Process;
+            Controls.Add(ret);
         }
-        private void Find(object sender,EventArgs e)
+
+        private void Find(object sender, EventArgs e)
         {
-            try{using(var con=DbConnectionFactory.Create())using(var da=new MySqlDataAdapter(@"SELECT s.sale_id,si.product_id,p.product_name,si.quantity AS qty_terjual,si.unit_price FROM sales s JOIN sale_items si ON si.sale_id=s.sale_id JOIN products p ON p.product_id=si.product_id WHERE s.invoice_no=@inv AND s.sale_status IN('COMPLETED','PARTIAL_RETURN')",con)){da.SelectCommand.Parameters.AddWithValue("@inv",invoice.Text.Trim());var dt=new DataTable();da.Fill(dt);grid.DataSource=dt;}}catch(Exception ex){MessageBox.Show(ex.Message);}
-        }
-        private void Process(object sender,EventArgs e)
-        {
-            if(grid.CurrentRow==null)return;int q;if(!Int32.TryParse(qty.Text,out q)||q<=0){MessageBox.Show("Jumlah tidak valid.");return;}
             try
             {
-                long sale=Convert.ToInt64(grid.CurrentRow.Cells["sale_id"].Value);int pid=Convert.ToInt32(grid.CurrentRow.Cells["product_id"].Value);int sold=Convert.ToInt32(grid.CurrentRow.Cells["qty_terjual"].Value);
-                using(var con=DbConnectionFactory.Create()){con.Open();using(var tx=con.BeginTransaction()){try{
-                    int already=0,stock=0;
-                    using(var cmd=new MySqlCommand("SELECT COALESCE(SUM(quantity),0) FROM stock_movements WHERE reference_type='SALE_RETURN' AND reference_id=@sale AND product_id=@pid",con,tx)){cmd.Parameters.AddWithValue("@sale",sale);cmd.Parameters.AddWithValue("@pid",pid);already=Convert.ToInt32(cmd.ExecuteScalar());}
-                    if(already+q>sold)throw new Exception("Jumlah retur melebihi sisa qty yang dapat diretur.");
-                    using(var cmd=new MySqlCommand("SELECT stock_qty FROM products WHERE product_id=@pid FOR UPDATE",con,tx)){cmd.Parameters.AddWithValue("@pid",pid);stock=Convert.ToInt32(cmd.ExecuteScalar());}
-                    using(var cmd=new MySqlCommand("UPDATE products SET stock_qty=stock_qty+@q WHERE product_id=@pid",con,tx)){cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@pid",pid);cmd.ExecuteNonQuery();}
-                    using(var cmd=new MySqlCommand("INSERT INTO stock_movements(product_id,user_id,movement_type,reference_type,reference_id,quantity,stock_before,stock_after,notes) VALUES(@pid,@u,'RETURN_IN','SALE_RETURN',@sale,@q,@b,@a,'Retur penjualan')",con,tx)){cmd.Parameters.AddWithValue("@pid",pid);cmd.Parameters.AddWithValue("@u",userId);cmd.Parameters.AddWithValue("@sale",sale);cmd.Parameters.AddWithValue("@q",q);cmd.Parameters.AddWithValue("@b",stock);cmd.Parameters.AddWithValue("@a",stock+q);cmd.ExecuteNonQuery();}
-                    using(var cmd=new MySqlCommand("UPDATE sales SET sale_status='PARTIAL_RETURN' WHERE sale_id=@sale",con,tx)){cmd.Parameters.AddWithValue("@sale",sale);cmd.ExecuteNonQuery();}
-                    tx.Commit();MessageBox.Show("Retur berhasil dan stok diperbarui.");
-                }catch{tx.Rollback();throw;}}}
-                Find(null,EventArgs.Empty);
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Retur gagal");}
+                grid.DataSource = service.FindSale(invoice.Text);
+
+                if (grid.Rows.Count == 0)
+                    MessageBox.Show("Invoice tidak ditemukan atau tidak dapat diretur.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Pencarian gagal");
+            }
+        }
+
+        private void Process(object sender, EventArgs e)
+        {
+            if (grid.CurrentRow == null)
+            {
+                MessageBox.Show("Pilih barang yang akan diretur.");
+                return;
+            }
+
+            int quantity;
+            if (!Int32.TryParse(qty.Text, out quantity) || quantity <= 0)
+            {
+                MessageBox.Show("Jumlah retur tidak valid.");
+                return;
+            }
+
+            try
+            {
+                long saleId = Convert.ToInt64(grid.CurrentRow.Cells["sale_id"].Value);
+                int productId = Convert.ToInt32(grid.CurrentRow.Cells["product_id"].Value);
+
+                string result = service.ReturnItem(userId, saleId, productId, quantity);
+
+                if (result == "Retur berhasil dicatat dan stok diperbarui.")
+                {
+                    MessageBox.Show(result);
+                    Find(null, EventArgs.Empty);
+                }
+                else
+                {
+                    MessageBox.Show(result, "Retur gagal");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Retur gagal");
+            }
         }
     }
-
     public class InventoryForm : Form
     {
         public InventoryForm()
