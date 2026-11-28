@@ -646,8 +646,195 @@ public class SalesForm : Form
 
     public class ReportsForm : Form
     {
+        private readonly POSInventory.BLL.ReportsService service =
+            new POSInventory.BLL.ReportsService(new POSInventory.DAL.InventoryRepository());
+
         private DataGridView grid;
-        public ReportsForm(){Text="NEXPOS - Laporan";WindowState=FormWindowState.Maximized;BackColor=Theme.Background;Controls.Add(new Label{Text="Laporan Penjualan Harian",Location=new Point(25,20),AutoSize=true,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Theme.Text});var b=new Button{Text="Ekspor CSV",Location=new Point(25,65),Size=new Size(120,34),BackColor=Theme.Primary,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=Export;Controls.Add(b);grid=new DataGridView{Location=new Point(25,115),Size=new Size(1100,550),Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Theme.Surface,BorderStyle=BorderStyle.None};OperationUi.Style(grid);Controls.Add(grid);try{grid.DataSource=OperationUi.Query("SELECT DATE(sale_date) tanggal,COUNT(*) jumlah_transaksi,SUM(total_amount) total_penjualan FROM sales WHERE sale_status IN('COMPLETED','PARTIAL_RETURN') GROUP BY DATE(sale_date) ORDER BY tanggal DESC");}catch(Exception ex){MessageBox.Show(ex.Message,"Database");}Controls.Add(OperationUi.BackButton(this));}
-        private void Export(object sender,EventArgs e){if(grid.DataSource==null)return;using(var d=new SaveFileDialog{Filter="CSV (*.csv)|*.csv",FileName="laporan_penjualan.csv"}){if(d.ShowDialog()!=DialogResult.OK)return;var dt=(DataTable)grid.DataSource;using(var w=new StreamWriter(d.FileName,false,System.Text.Encoding.UTF8)){for(int c=0;c<dt.Columns.Count;c++){if(c>0)w.Write(",");w.Write("\""+dt.Columns[c].ColumnName.Replace("\"","\"\"")+"\"");}w.WriteLine();foreach(DataRow r in dt.Rows){for(int c=0;c<dt.Columns.Count;c++){if(c>0)w.Write(",");w.Write("\""+Convert.ToString(r[c]).Replace("\"","\"\"")+"\"");}w.WriteLine();}}MessageBox.Show("CSV berhasil diekspor.");}}
+        private DateTimePicker startDate;
+        private DateTimePicker endDate;
+        private Label lblTransactions;
+        private Label lblRevenue;
+
+        public ReportsForm()
+        {
+            Text = "NEXPOS - Laporan";
+            WindowState = FormWindowState.Maximized;
+            BackColor = Theme.Background;
+
+            Build();
+            LoadReport();
+            Controls.Add(OperationUi.BackButton(this));
+        }
+
+        private void Build()
+        {
+            Controls.Add(new Label {
+                Text = "Laporan Penjualan",
+                Location = new Point(25, 18),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 18, FontStyle.Bold),
+                ForeColor = Theme.Text
+            });
+
+            Controls.Add(new Label {
+                Text = "Dari tanggal",
+                Location = new Point(25, 75),
+                AutoSize = true,
+                ForeColor = Theme.Text
+            });
+
+            startDate = new DateTimePicker {
+                Location = new Point(110, 70),
+                Width = 150,
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today.AddDays(-30)
+            };
+            Controls.Add(startDate);
+
+            Controls.Add(new Label {
+                Text = "Sampai",
+                Location = new Point(275, 75),
+                AutoSize = true,
+                ForeColor = Theme.Text
+            });
+
+            endDate = new DateTimePicker {
+                Location = new Point(330, 70),
+                Width = 150,
+                Format = DateTimePickerFormat.Short
+            };
+            Controls.Add(endDate);
+
+            var filter = new Button {
+                Text = "Tampilkan",
+                Location = new Point(495, 68),
+                Size = new Size(110, 34),
+                BackColor = Theme.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            filter.Click += (s, e) => LoadReport();
+            Controls.Add(filter);
+
+            lblTransactions = new Label {
+                Location = new Point(25, 120),
+                Size = new Size(300, 45),
+                Font = new Font("Segoe UI", 12, FontStyle.Bold),
+                ForeColor = Theme.Text
+            };
+            Controls.Add(lblTransactions);
+
+            lblRevenue = new Label {
+                Location = new Point(340, 120),
+                Size = new Size(350, 45),
+                Font = new Font("Segoe UI", 12, FontStyle.Bold),
+                ForeColor = Theme.Text
+            };
+            Controls.Add(lblRevenue);
+
+            var export = new Button {
+                Text = "Ekspor CSV",
+                Location = new Point(25, 180),
+                Size = new Size(120, 34),
+                BackColor = Theme.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            export.Click += Export;
+            Controls.Add(export);
+
+            grid = new DataGridView {
+                Location = new Point(25, 230),
+                Size = new Size(1100, 430),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
+                         AnchorStyles.Left | AnchorStyles.Right,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                RowHeadersVisible = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = Theme.Surface,
+                BorderStyle = BorderStyle.None
+            };
+
+            OperationUi.Style(grid);
+            Controls.Add(grid);
+        }
+
+        private void LoadReport()
+        {
+            try
+            {
+                DataTable report = service.GetSalesReport(
+                    startDate.Value.Date, endDate.Value.Date);
+
+                DataTable summary = service.GetSalesSummary(
+                    startDate.Value.Date, endDate.Value.Date);
+
+                grid.DataSource = report;
+
+                if (summary.Rows.Count > 0)
+                {
+                    lblTransactions.Text = "Jumlah Transaksi: " +
+                        Convert.ToString(summary.Rows[0]["jumlah_transaksi"]);
+
+                    decimal revenue = Convert.ToDecimal(
+                        summary.Rows[0]["total_penjualan"]);
+
+                    lblRevenue.Text = "Total Penjualan: Rp " +
+                        revenue.ToString("N0");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Laporan",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void Export(object sender, EventArgs e)
+        {
+            if (grid.DataSource == null ||
+                ((DataTable)grid.DataSource).Rows.Count == 0)
+            {
+                MessageBox.Show("Tidak ada data untuk diekspor.");
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog {
+                Filter = "CSV (*.csv)|*.csv",
+                FileName = "laporan_penjualan.csv"
+            })
+            {
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                DataTable dt = (DataTable)grid.DataSource;
+
+                using (var writer = new System.IO.StreamWriter(
+                    dialog.FileName, false, System.Text.Encoding.UTF8))
+                {
+                    for (int c = 0; c < dt.Columns.Count; c++)
+                    {
+                        if (c > 0) writer.Write(",");
+                        writer.Write("\"" +
+                            dt.Columns[c].ColumnName.Replace("\"", "\"\"") + "\"");
+                    }
+                    writer.WriteLine();
+
+                    foreach (DataRow row in dt.Rows)
+                    {
+                        for (int c = 0; c < dt.Columns.Count; c++)
+                        {
+                            if (c > 0) writer.Write(",");
+                            writer.Write("\"" +
+                                Convert.ToString(row[c]).Replace("\"", "\"\"") + "\"");
+                        }
+                        writer.WriteLine();
+                    }
+                }
+
+                MessageBox.Show("Laporan berhasil diekspor.");
+            }
+        }
     }
 }
