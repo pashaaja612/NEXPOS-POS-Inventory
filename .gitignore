@@ -4,3 +4,6 @@ obj/
 TestResults/
 *.user
 *.suo
+# Temporary backup files
+*.bak
+*.purchase-audit-backup
