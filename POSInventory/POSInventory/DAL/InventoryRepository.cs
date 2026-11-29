@@ -37,14 +37,24 @@ namespace POSInventory.DAL
         {
             using(var con = DbConnectionFactory.Create())
             using(var cmd = new MySqlCommand(
-                @"SELECT DATE(sale_date) AS tanggal,
-                         COUNT(*) AS jumlah_transaksi,
-                         SUM(total_amount) AS total_penjualan
-                  FROM sales
-                  WHERE sale_status IN ('COMPLETED','PARTIAL_RETURN')
-                    AND sale_date >= @startDate
-                    AND sale_date < @endDate
-                  GROUP BY DATE(sale_date)
+                @"SELECT
+                    DATE(s.sale_date) AS tanggal,
+                    COUNT(*) AS jumlah_transaksi,
+                    SUM(s.total_amount) AS total_penjualan_kotor,
+                    SUM(COALESCE(r.total_refund, 0)) AS total_retur,
+                    SUM(s.total_amount - COALESCE(r.total_refund, 0))
+                        AS total_penjualan
+                  FROM sales s
+                  LEFT JOIN (
+                      SELECT sale_id, SUM(total_refund) AS total_refund
+                      FROM sales_returns
+                      GROUP BY sale_id
+                  ) r ON r.sale_id = s.sale_id
+                  WHERE s.sale_status IN
+                      ('COMPLETED', 'PARTIAL_RETURN', 'RETURNED')
+                    AND s.sale_date >= @startDate
+                    AND s.sale_date < @endDate
+                  GROUP BY DATE(s.sale_date)
                   ORDER BY tanggal DESC", con))
             {
                 cmd.Parameters.AddWithValue("@startDate", startDate.Date);
@@ -63,12 +73,23 @@ namespace POSInventory.DAL
         {
             using(var con = DbConnectionFactory.Create())
             using(var cmd = new MySqlCommand(
-                @"SELECT COUNT(*) AS jumlah_transaksi,
-                         COALESCE(SUM(total_amount), 0) AS total_penjualan
-                  FROM sales
-                  WHERE sale_status IN ('COMPLETED','PARTIAL_RETURN')
-                    AND sale_date >= @startDate
-                    AND sale_date < @endDate", con))
+                @"SELECT
+                    COUNT(*) AS jumlah_transaksi,
+                    COALESCE(SUM(s.total_amount), 0) AS total_penjualan_kotor,
+                    COALESCE(SUM(r.total_refund), 0) AS total_retur,
+                    COALESCE(
+                        SUM(s.total_amount - COALESCE(r.total_refund, 0)), 0
+                    ) AS total_penjualan
+                  FROM sales s
+                  LEFT JOIN (
+                      SELECT sale_id, SUM(total_refund) AS total_refund
+                      FROM sales_returns
+                      GROUP BY sale_id
+                  ) r ON r.sale_id = s.sale_id
+                  WHERE s.sale_status IN
+                      ('COMPLETED', 'PARTIAL_RETURN', 'RETURNED')
+                    AND s.sale_date >= @startDate
+                    AND s.sale_date < @endDate", con))
             {
                 cmd.Parameters.AddWithValue("@startDate", startDate.Date);
                 cmd.Parameters.AddWithValue("@endDate", endDate.Date.AddDays(1));
