@@ -7,3 +7,5 @@ TestResults/
 # Temporary backup files
 *.bak
 *.purchase-audit-backup
+# Database backups
+POSInventory/Database/pos_inventory_backup_*.sql
