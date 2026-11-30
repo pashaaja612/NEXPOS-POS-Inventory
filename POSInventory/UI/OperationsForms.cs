@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Data;
 using System.Drawing;
@@ -33,7 +33,7 @@ namespace POSInventory.UI
         {
             var b = new Button
             {
-                Text = "â† Kembali",
+                Text = "Kembali",
                 Size = new Size(112, 36),
                 Location = new Point(
                     Math.Max(12, form.ClientSize.Width - 132), 18),
@@ -55,7 +55,7 @@ namespace POSInventory.UI
     {
         private readonly int userId;
         private readonly SalesService service;
-        private DataGridView grid, historyGrid;
+        private DataGridView grid;
         private TextBox qty, paid;
         private ComboBox product;
         private Label totalLabel;
@@ -156,7 +156,7 @@ namespace POSInventory.UI
             grid = new DataGridView
             {
                 Location = new Point(30, 195),
-                Size = new Size(1000, 230),
+                Size = new Size(1000, 190),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left |
                          AnchorStyles.Right,
                 ReadOnly = true,
@@ -165,28 +165,63 @@ namespace POSInventory.UI
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 RowHeadersVisible = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                AutoGenerateColumns = true,
                 BackgroundColor = Theme.Surface,
                 BorderStyle = BorderStyle.None
             };
 
             OperationUi.Style(grid);
+            grid.AutoGenerateColumns = false;
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "product_code",
+                DataPropertyName = "product_code",
+                HeaderText = "Kode Produk",
+                ReadOnly = true
+            });
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "product_name",
+                DataPropertyName = "product_name",
+                HeaderText = "Nama Produk",
+                ReadOnly = true
+            });
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "quantity",
+                DataPropertyName = "quantity",
+                HeaderText = "Jumlah",
+                ReadOnly = true
+            });
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "unit_price",
+                DataPropertyName = "unit_price",
+                HeaderText = "Harga Satuan",
+                ReadOnly = true,
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "N0" }
+            });
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "line_total",
+                DataPropertyName = "line_total",
+                HeaderText = "Subtotal",
+                ReadOnly = true,
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "N0" }
+            });
+
             grid.DataSource = cart;
-
-            grid.Columns["product_id"].Visible = false;
-            grid.Columns["product_code"].HeaderText = "Kode Produk";
-            grid.Columns["product_name"].HeaderText = "Nama Produk";
-            grid.Columns["quantity"].HeaderText = "Jumlah";
-            grid.Columns["unit_price"].HeaderText = "Harga Satuan";
-            grid.Columns["line_total"].HeaderText = "Subtotal";
-            grid.Columns["unit_price"].DefaultCellStyle.Format = "N0";
-            grid.Columns["line_total"].DefaultCellStyle.Format = "N0";
-
             Controls.Add(grid);
 
             var removeButton = new Button
             {
                 Text = "Hapus Item",
-                Location = new Point(30, 440),
+                Location = new Point(30, 400),
                 Size = new Size(130, 34),
                 BackColor = Theme.SurfaceAlt,
                 ForeColor = Theme.Text,
@@ -198,7 +233,7 @@ namespace POSInventory.UI
             totalLabel = new Label
             {
                 Text = "Total: Rp 0",
-                Location = new Point(700, 440),
+                Location = new Point(700, 400),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 15, FontStyle.Bold),
                 ForeColor = Theme.Text
@@ -208,14 +243,14 @@ namespace POSInventory.UI
             Controls.Add(new Label
             {
                 Text = "Uang Diterima",
-                Location = new Point(30, 495),
+                Location = new Point(30, 450),
                 AutoSize = true,
                 ForeColor = Theme.Muted
             });
 
             paid = new TextBox
             {
-                Location = new Point(30, 520),
+                Location = new Point(30, 475),
                 Width = 220,
                 Text = "0"
             };
@@ -224,7 +259,7 @@ namespace POSInventory.UI
             var checkoutButton = new Button
             {
                 Text = "Proses Transaksi",
-                Location = new Point(280, 517),
+                Location = new Point(280, 472),
                 Size = new Size(190, 36),
                 BackColor = Theme.Primary,
                 ForeColor = Color.White,
@@ -232,32 +267,6 @@ namespace POSInventory.UI
             };
             checkoutButton.Click += Checkout;
             Controls.Add(checkoutButton);
-
-            Controls.Add(new Label
-            {
-                Text = "Riwayat Transaksi Terakhir",
-                Location = new Point(30, 580),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 11, FontStyle.Bold),
-                ForeColor = Theme.Text
-            });
-
-            historyGrid = new DataGridView
-            {
-                Location = new Point(30, 610),
-                Size = new Size(1000, 100),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
-                         AnchorStyles.Left | AnchorStyles.Right,
-                ReadOnly = true,
-                AllowUserToAddRows = false,
-                RowHeadersVisible = false,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BackgroundColor = Theme.Surface,
-                BorderStyle = BorderStyle.None
-            };
-
-            OperationUi.Style(historyGrid);
-            Controls.Add(historyGrid);
         }
 
         private void LoadProducts()
@@ -277,12 +286,6 @@ namespace POSInventory.UI
                 product.DataSource = dt;
                 product.DisplayMember = "label";
                 product.ValueMember = "product_id";
-
-                historyGrid.DataSource = OperationUi.Query(
-                    @"SELECT invoice_no, sale_date, total_amount,
-                             payment_method, sale_status
-                      FROM sales
-                      ORDER BY sale_id DESC LIMIT 30");
             }
             catch (Exception ex)
             {
@@ -569,6 +572,11 @@ namespace POSInventory.UI
             });
 
             grid.DataSource = cart;
+            MessageBox.Show(
+                "Jumlah kolom grid: " + grid.Columns.Count +
+                "\nJumlah kolom cart: " + cart.Columns.Count +
+                "\nKolom: " + cart.Columns.Count.ToString()
+            );
 
             Controls.Add(grid);
 
@@ -1539,3 +1547,10 @@ namespace POSInventory.UI
         }
     }
 }
+
+
+
+
+
+
+
