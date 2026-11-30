@@ -9,7 +9,7 @@ namespace POSInventory.Helpers
         public static Panel Header(Form form, string title)
         {
             var header = new Panel { Dock = DockStyle.Top, Height = 68, BackColor = Theme.Surface, Padding = new Padding(16, 10, 16, 10) };
-            var back = new Button { Text = "← Kembali", Width = 112, Height = 38, Location = new Point(16, 15), BackColor = Theme.SurfaceAlt, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold), Cursor = Cursors.Hand };
+            var back = new Button { Text = "â† Kembali", Width = 112, Height = 38, Location = new Point(16, 15), BackColor = Theme.SurfaceAlt, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold), Cursor = Cursors.Hand };
             back.FlatAppearance.BorderColor = Theme.Border;
             back.Click += (s, e) => form.Close();
             var label = new Label { Text = title, AutoSize = true, Location = new Point(145, 18), ForeColor = Theme.Text, Font = new Font("Segoe UI", 17, FontStyle.Bold) };
@@ -53,3 +53,4 @@ namespace POSInventory.Helpers
         }
     }
 }
+
